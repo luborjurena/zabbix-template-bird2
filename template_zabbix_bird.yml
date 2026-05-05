@@ -1,0 +1,169 @@
+zabbix_export:
+  version: '6.0'
+  date: '2026-05-05T00:00:00Z'
+  groups:
+    - uuid: 7df96b18c230490a9a0a9e2307226338
+      name: Templates/Network
+  templates:
+    - uuid: df7e0cc97c77434ca13f5a29e6fc42f8
+      template: 'Template Net BIRD BGP by Agent'
+      name: 'Template Net BIRD BGP by Agent'
+      description: |
+        Monitoring BGP sessions in BIRD 2.x via Zabbix agent.
+        Requires UserParameters:
+          bird.bgp.discovery
+          bird.bgp.state[*]
+          bird.bgp.routes[*]
+      groups:
+        - name: Templates/Network
+      items:
+        - uuid: a1b2c3d4e5f678901234567890abcdef
+          name: 'Bird daemon running'
+          key: bird.proc.running
+          delay: 1m
+          history: 7d
+          trends: 90d
+          description: '1 = Bird daemon is running, 0 = not running'
+          valuemap:
+            name: 'Service state'
+          tags:
+            - tag: component
+              value: daemon
+          triggers:
+            - uuid: b2c3d4e5f678901234567890abcdef1
+              expression: 'last(/Template Net BIRD BGP by Agent/bird.proc.running)=0'
+              name: 'Bird daemon is not running on {HOST.NAME}'
+              priority: HIGH
+              description: 'Bird BGP daemon process is not running.'
+              tags:
+                - tag: scope
+                  value: availability
+      discovery_rules:
+        - uuid: 987253e094c24e3d849666e5e68c99f9
+          name: 'BGP sessions discovery'
+          key: bird.bgp.discovery
+          delay: 5m
+          lifetime: 1d
+          description: 'Discovery of BGP protocols from BIRD.'
+          item_prototypes:
+            - uuid: 3226c33ac9f6476b8b4c6d4156216f15
+              name: 'BGP [{#BGPNAME}] state'
+              key: 'bird.bgp.state[{#BGPNAME}]'
+              delay: 1m
+              history: 7d
+              trends: 90d
+              description: '1 = Established, 0 = down'
+              valuemap:
+                name: 'BGP session state'
+              tags:
+                - tag: component
+                  value: bgp
+                - tag: session
+                  value: '{#BGPNAME}'
+              trigger_prototypes:
+                - uuid: c67c67bc02534c65b57a9f0210303069
+                  expression: 'last(/Template Net BIRD BGP by Agent/bird.bgp.state[{#BGPNAME}])=0'
+                  name: 'BGP session {#BGPNAME} is DOWN on {HOST.NAME}'
+                  priority: HIGH
+                  description: 'BGP session is not in Established state.'
+                  tags:
+                    - tag: scope
+                      value: availability
+                    - tag: session
+                      value: '{#BGPNAME}'
+
+            - uuid: e4f8faeb494f41fa9ce789214a41786b
+              name: 'BGP [{#BGPNAME}] routes raw'
+              key: 'bird.bgp.routes[{#BGPNAME}]'
+              delay: 5m
+              history: 1h
+              trends: '0'
+              value_type: TEXT
+              description: 'Master item - JSON with prefix counts. Collected once, children parse it.'
+              tags:
+                - tag: component
+                  value: bgp
+                - tag: session
+                  value: '{#BGPNAME}'
+
+            - uuid: 16256c6d6ff045b58da2720b386423a7
+              name: 'BGP [{#BGPNAME}] prefixes imported'
+              type: DEPENDENT
+              key: 'bird.bgp.prefixes.imported[{#BGPNAME}]'
+              delay: '0'
+              history: 30d
+              trends: 365d
+              description: 'Number of prefixes received from peer.'
+              master_item:
+                key: 'bird.bgp.routes[{#BGPNAME}]'
+              preprocessing:
+                - type: JSONPATH
+                  parameters:
+                    - $.imported
+              tags:
+                - tag: component
+                  value: bgp
+                - tag: session
+                  value: '{#BGPNAME}'
+                - tag: direction
+                  value: imported
+
+            - uuid: e70a2e9bb31f4079ba5b523986df02d9
+              name: 'BGP [{#BGPNAME}] prefixes exported'
+              type: DEPENDENT
+              key: 'bird.bgp.prefixes.exported[{#BGPNAME}]'
+              delay: '0'
+              history: 30d
+              trends: 365d
+              description: 'Number of prefixes advertised to peer.'
+              master_item:
+                key: 'bird.bgp.routes[{#BGPNAME}]'
+              preprocessing:
+                - type: JSONPATH
+                  parameters:
+                    - $.exported
+              tags:
+                - tag: component
+                  value: bgp
+                - tag: session
+                  value: '{#BGPNAME}'
+                - tag: direction
+                  value: exported
+
+            - uuid: 47aac6cdc7864638890da7216e55ef71
+              name: 'BGP [{#BGPNAME}] prefixes preferred'
+              type: DEPENDENT
+              key: 'bird.bgp.prefixes.preferred[{#BGPNAME}]'
+              delay: '0'
+              history: 30d
+              trends: 365d
+              description: 'Number of preferred (best path) prefixes from peer.'
+              master_item:
+                key: 'bird.bgp.routes[{#BGPNAME}]'
+              preprocessing:
+                - type: JSONPATH
+                  parameters:
+                    - $.preferred
+              tags:
+                - tag: component
+                  value: bgp
+                - tag: session
+                  value: '{#BGPNAME}'
+                - tag: direction
+                  value: preferred
+
+      valuemaps:
+        - uuid: 984cf2f1d0f54d6da543d52dd7eb0dd1
+          name: 'BGP session state'
+          mappings:
+            - value: '0'
+              newvalue: Down
+            - value: '1'
+              newvalue: Established
+        - uuid: c3d4e5f678901234567890abcdef12
+          name: 'Service state'
+          mappings:
+            - value: '0'
+              newvalue: Down
+            - value: '1'
+              newvalue: Up
